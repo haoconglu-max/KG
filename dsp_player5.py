@@ -4,6 +4,14 @@ import os
 
 import sys
 
+if sys.platform == "win32":
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x00000080)
+    except Exception:
+        pass
+
+
 import tkinter as tk
 
 from tkinter import filedialog
@@ -116,7 +124,7 @@ def play_path(path):
         data = np.column_stack([data[:, 0], data[:, 0]])
 
 
-
+    """
     if fs != eng.SAMPLE_RATE:
 
         x_old = np.linspace(0, 1, len(data))
@@ -124,6 +132,15 @@ def play_path(path):
         x_new = np.linspace(0, 1, int(len(data) * eng.SAMPLE_RATE / fs))
 
         data = np.column_stack([np.interp(x_new, x_old, data[:, ch]) for ch in range(2)]).astype(np.float32)
+    """
+
+    if fs != eng.SAMPLE_RATE:
+        from math import gcd
+        from scipy.signal import resample_poly
+        g = gcd(int(eng.SAMPLE_RATE), int(fs))
+        data = resample_poly(data, int(eng.SAMPLE_RATE) // g, int(fs) // g, axis=0).astype(np.float32)
+
+
 
     audio_data = data
 
@@ -195,7 +212,8 @@ def player_callback(indata, outdata, frames, time, status):
             v_blk = v_blk + (live_in * in_gain * vocal_gain)
 
     wet_vocal = eng.process_block(v_blk)
-    mixed = np.tanh(wet_vocal + m_blk)
+    #mixed = np.tanh(wet_vocal + m_blk)
+    mixed = np.tanh(wet_vocal) + m_blk   # keeps the warm tanh protection on vocals while leaving your backing music 100% clean and dynamic
 
 
     processed = eq.process_eq(mixed)
@@ -247,10 +265,6 @@ track_lbl = tk.Label(root, text="NO TRACK LOADED — CLICK 'OPEN WAV/MP3' OR ENA
 track_lbl.pack(pady=(0, 6))
 
 
-"""
-scope = tk.Canvas(root, width=1050, height=120, bg="#0b0d12", highlightthickness=1, highlightbackground="#2b3040")
-scope.pack(pady=(4, 1))
-"""
 
 scope = tk.Canvas(root, width=1050, height=120, bg="#0b0d12", highlightthickness=1, highlightbackground="#2b3040")
 scope.pack(pady=(4, 1))
@@ -894,7 +908,9 @@ def start_stream():
 
             dtype="float32",
 
-            callback=player_callback
+            callback=player_callback,
+
+            latency="high" if sys.platform == "win32" else None
 
         )
 
@@ -910,7 +926,9 @@ def start_stream():
 
             dtype="float32",
 
-            callback=lambda outdata, frames, t, st: player_callback(None, outdata, frames, t, st)
+            callback=lambda outdata, frames, t, st: player_callback(None, outdata, frames, t, st),
+
+            latency="high" if sys.platform == "win32" else None
 
         )
 

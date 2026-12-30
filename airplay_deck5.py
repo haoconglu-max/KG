@@ -324,6 +324,43 @@ def toggle_play():
     is_playing = not is_playing
 
 
+def load_track():
+    global captured_audio, play_idx, is_playing, is_live, is_recording, clip_until
+    path = filedialog.askopenfilename(
+        filetypes=[("Audio Files", "*.wav *.mp3 *.flac *.ogg *.aiff *.aif")]
+    )
+    if not path:
+        return
+
+    if is_recording:
+        toggle_rec()
+
+    data, fs = sf.read(path, dtype="float32", always_2d=True)
+    if data.shape[-1] == 1:
+        data = np.column_stack((data[:, 0], data[:, 0]))
+    else:
+        data = data[:, :2]
+
+    if fs != eng.SAMPLE_RATE:
+        from math import gcd
+        from scipy.signal import resample_poly
+        g = gcd(int(eng.SAMPLE_RATE), int(fs))
+        data = resample_poly(data, int(eng.SAMPLE_RATE) // g, int(fs) // g, axis=0).astype(np.float32)
+
+    captured_audio = data
+    play_idx = 0
+    clip_until = 0.0
+    is_live = False
+    is_playing = True
+    live_btn.config(text="📡 AIRPLAY: OFF", bg="#252a37", fg="#ffffff")
+    restart_stream()
+
+    seek_bar.config(to=max(1, len(captured_audio)))
+    seek_bar.set(0)
+    time_lbl.config(text=f"00:00/{fmt_time(len(captured_audio))}", fg="#00f5d4")
+    status_lbl.config(text=f"📂 LOADED: {os.path.basename(path)} — TUNE EQ & EXPORT!", fg="#00f5d4")
+
+
 def export_capture():
     if len(captured_audio) == 0:
         return
@@ -360,6 +397,8 @@ auto_btn.pack(side="left", padx=4)
 rec_btn = make_btn(ctrl, "● REC", "#252a37", "#ff4d6d", toggle_rec)
 rec_btn.pack(side="left", padx=4)
 make_btn(ctrl, "⏯ PLAY", "#252a37", "#ffffff", toggle_play).pack(side="left", padx=4)
+#make_btn(ctrl, "💾 EXPORT", "#38b000", "#ffffff", export_capture).pack(side="left", padx=4)
+make_btn(ctrl, "📂 LOAD", "#c77dff", "#0b0d12", load_track).pack(side="left", padx=4)
 make_btn(ctrl, "💾 EXPORT", "#38b000", "#ffffff", export_capture).pack(side="left", padx=4)
 
 
